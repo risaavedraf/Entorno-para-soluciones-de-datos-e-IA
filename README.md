@@ -1,47 +1,50 @@
-# Pipeline MLOps — Predicción de Precios Inmobiliarios
+# Pipeline MLOps — Predicción de precios inmobiliarios
 
-## TL;DR
+Pipeline de datos y machine learning para estimar el precio de venta de viviendas en Ames, Iowa. El repositorio cubre ingesta a PostgreSQL, validación, entrenamiento con seguimiento de experimentos, conversión a ONNX y una API FastAPI con interfaz web.
 
-Proyecto MLOps end-to-end para predicción de precios inmobiliarios, evolucionado desde un pipeline académico básico a una solución más cercana a producción.
+**Asignatura:** Gestión de Datos para IA (ITY1101) — DuocUC  
+**Dataset:** Ames Housing (`database/AmesHousing.csv`: 2930 filas, 82 columnas; precios de venta entre 12 789 y 755 000 USD)
 
-### Lo más importante en 30 segundos
-- Pipeline modular: `ingest -> validate -> clean -> train -> convert -> serve -> monitor`
-- Validación de datos con Pandera + quality gates
-- Tracking de experimentos con MLflow
-- Serving optimizado con ONNX + fallback a sklearn
-- Detección de drift con PSI/KS (Evidently)
-- CI/CD con tests, lint, model gates y deploy automático
+## Resumen
 
-### Enlaces rápidos
-- **Repo:** [GitHub](https://github.com/risaavedraf/Entorno-para-soluciones-de-datos-e-IA)
-- **Demo API:** [Render](https://entorno-para-soluciones-de-datos-e-ia.onrender.com/)
-- **Swagger:** `/docs` en la URL del deploy
+| | |
+|---|---|
+| **Problema** | Regresión del precio de venta (`saleprice`) a partir de atributos de la propiedad |
+| **Modelo publicado** | Gradient Boosting (`models/metadata.json`) |
+| **Métricas reportadas** | R² = 0.8784 · MAE = 16 615 USD · RMSE = 24 653 USD |
+| **Servicio** | FastAPI; runtime ONNX con respaldo a scikit-learn (`model.joblib`) |
+| **Demo** | [https://entorno-para-soluciones-de-datos-e-ia.onrender.com/](https://entorno-para-soluciones-de-datos-e-ia.onrender.com/) |
+| **Swagger** | [demo `/docs`](https://entorno-para-soluciones-de-datos-e-ia.onrender.com/docs) · local: `http://localhost:8000/docs` |
+
+Las métricas anteriores son las guardadas en `models/metadata.json` y las que expone `GET /model/info`. El umbral de calidad del entrenamiento es R² ≥ 0.85 (`R2_MIN_THRESHOLD`).
+
+### Stack tecnológico
+
+| Área | Tecnología |
+|------|------------|
+| Lenguaje | Python (imagen Docker: 3.12; CI declara 3.10, 3.11 y 3.12) |
+| API | FastAPI, Pydantic, Uvicorn |
+| Datos | PostgreSQL 15, SQLAlchemy, pandas |
+| Modelo | scikit-learn (regresión lineal, Random Forest, Gradient Boosting) |
+| Experimentos | MLflow con SQLite |
+| Inferencia | ONNX Runtime (`skl2onnx` + `onnxruntime`) |
+| Calidad de datos | Pandera; detección de outliers y duplicados |
+| Drift | PSI y Kolmogorov-Smirnov; Evidently como enriquecimiento opcional |
+| Observabilidad | structlog (JSON) |
+| Configuración | Pydantic Settings y `.env` |
+| Contenedores | Docker y Docker Compose |
+| CI/CD | GitHub Actions (`.github/workflows/ci.yml`, `.github/workflows/cd.yml`) |
+| Calidad de código | Ruff, Pytest |
+
+### Enlaces
+
+- Repositorio: [github.com/risaavedraf/Entorno-para-soluciones-de-datos-e-IA](https://github.com/risaavedraf/Entorno-para-soluciones-de-datos-e-IA)
+- Demo en Render: [entorno-para-soluciones-de-datos-e-ia.onrender.com](https://entorno-para-soluciones-de-datos-e-ia.onrender.com/)
+- Estado de CI: [Actions — CI Pipeline](https://github.com/risaavedraf/Entorno-para-soluciones-de-datos-e-IA/actions/workflows/ci.yml)
 
 [![CI Pipeline](https://github.com/risaavedraf/Entorno-para-soluciones-de-datos-e-IA/actions/workflows/ci.yml/badge.svg)](https://github.com/risaavedraf/Entorno-para-soluciones-de-datos-e-IA/actions/workflows/ci.yml)
 
-**Asignatura:** Gestión de Datos para IA (ITY1101) — DuocUC  
-**Dataset:** Ames Housing Dataset (2930 propiedades, 82 variables)  
-**Modelo:** Gradient Boosting (R² = 87.8%)
-
-## Descripción
-
-Pipeline de MLOps para predicción del valor de mercado de propiedades inmobiliarias. El proyecto partió de un pipeline funcional (ingesta SQL → entrenamiento → API) y fue upgradeado a un sistema que cumple con las mejores prácticas de MLOps profesionales: validación de datos, tracking de experimentos, optimización de modelos, detección de drift, y CI/CD con quality gates.
-
-```
-CSV → PostgreSQL → Validación → Feature Engineering → MLflow Tracking → ONNX → API → Drift Detection
-```
-
-### ¿Qué existía vs qué se agregó?
-
-| | Existía desde el inicio | Agregado en el upgrade MLOps |
-|---|---|---|
-| **Limpieza** | SQL: COALESCE nulos, filtrar outliers (área < 4000, precio < 500k) | Python: Pandera schema, Z-score/IQR outliers, duplicados |
-| **Features** | Solo las columnas originales del dataset | 4 features derivadas + One-Hot Encoding |
-| **Modelo** | Random Forest guardado como joblib | MLflow tracking + ONNX optimization |
-| **Testing** | 18 tests básicos | 64 tests en 4 capas |
-| **CI** | GitHub Actions (pytest + ruff) | + Data gates + Model gates + CD |
-| **Logging** | print() básico | structlog JSON estructurado |
-| **Config** | Variables hardcodeadas | Pydantic BaseSettings |
+Los workflows `CI Pipeline` y `CD - Deploy to Render` están en `.github/workflows/` y GitHub los lista como activos. El badge de CI muestra el último resultado publicado. Al revisar el repositorio, el listado público de Actions no mostraba ejecuciones y el badge figuraba como `no status`. Esta sección describe lo que declaran esos archivos.
 
 ---
 
@@ -50,449 +53,247 @@ CSV → PostgreSQL → Validación → Feature Engineering → MLflow Tracking �
 ```mermaid
 graph TD
     A[Dataset CSV] -->|pipeline/ingesta.py| B[PostgreSQL]
-    B -->|pipeline/validacion.py| C{Quality Gate}
-    C -->|PASS| D[pipeline/limpieza.py]
-    C -->|FAIL| X[Bloquear pipeline]
-    D -->|Feature Engineering| E[Features limpias]
-    E -->|pipeline/entrenamiento.py| F[MLflow Tracking]
-    F -->|R² gate| G[Mejor modelo]
+    B -->|vista vw_properties_clean| C[pipeline/limpieza.py]
+    C -->|Pandera| D{Validación}
+    D -->|válido| E[Features]
+    D -->|inválido| X[Se detiene la limpieza]
+    E -->|pipeline/entrenamiento.py| F[MLflow]
+    F -->|R² ≥ 0.85| G[model.joblib + metadata.json]
     G -->|pipeline/conversion.py| H[model.onnx]
     H -->|ModelManager| I[FastAPI /predict]
-    I -->|structlog JSON| J[Logs estructurados]
-    I -->|pipeline/drift.py| K[Evidently - PSI/KS]
+    I -->|structlog| J[Logs JSON]
+    K[CSV/Parquet de referencia y actual] -->|pipeline/drift.py| L[Reporte PSI/KS]
 ```
 
----
+Flujo de datos:
 
-## Stack Tecnológico
+```
+CSV → PostgreSQL → vista SQL → validación → features → entrenamiento → ONNX → API
+```
 
-| Categoría | Tecnología | Propósito |
-|-----------|------------|-----------|
-| Lenguaje | Python 3.12 | Lenguaje principal |
-| API | FastAPI + Pydantic | API REST de alta performance |
-| Base de Datos | PostgreSQL 15 + SQLAlchemy | Almacenamiento de datos y features |
-| ML | Scikit-Learn | Modelos de regresión |
-| Experiment Tracking | MLflow + SQLite | Tracking de métricas, params y artifacts |
-| Model Optimization | ONNX Runtime | Inferencia optimizada (3-10x más rápida) |
-| Data Validation | Pandera | Validación de schemas y calidad de datos |
-| Drift Detection | Evidently | Detección de data drift (PSI + KS) |
-| Logging | structlog | Logs estructurados en JSON |
-| Config | Pydantic Settings | Configuración type-safe desde env vars |
-| Containerización | Docker | Imagen consistente para cualquier entorno |
-| CI/CD | GitHub Actions | Tests, lint, model gates, deploy automático |
-| Linting | Ruff | Linting + formateo en una sola herramienta |
-| Testing | Pytest | 64 tests en 4 capas |
-| Despliegue | Render | Hosting con auto-deploy |
+La detección de drift es un paso aparte: `python -m pipeline.run drift --reference ... --current ...`.
 
 ---
 
-## Estructura del Proyecto
+## Estructura del proyecto
 
 ```
 /
-├── app/
-│   ├── main.py              # FastAPI — endpoints /predict, /health, /model/info
-│   ├── config.py             # Pydantic Settings centralizadas
-│   ├── dependencies.py       # ModelManager (ONNX-first + sklearn fallback)
-│   └── logging_config.py     # structlog JSON configuration
-│
-├── pipeline/                 # Pipeline MLOps organizado
-│   ├── __init__.py
-│   ├── config.py             # Configuración del pipeline
-│   ├── ingesta.py            # Carga CSV → PostgreSQL
-│   ├── validacion.py         # Pandera schema + outliers (Z-score/IQR) + duplicados
-│   ├── limpieza.py           # Feature Engineering + validación integrada
-│   ├── entrenamiento.py      # MLflow tracking + R² gate + model registry
-│   ├── conversion.py         # sklearn → ONNX conversion
-│   ├── drift.py              # Evidently PSI + KS drift detection
-│   └── run.py                # CLI: python -m pipeline.run {step}
-│
-├── scripts/                  # Wrappers backward-compatible
-│   ├── ingesta.py            # → pipeline.ingesta
-│   ├── limpieza.py           # → pipeline.limpieza
-│   └── entrenamiento.py      # → pipeline.entrenamiento
-│
-├── tests/                    # Testing taxonomy (4 capas)
-│   ├── unit/                 # Tests unitarios (transformaciones, validación, ONNX)
-│   ├── integration/          # Tests de integración (API + DB)
-│   ├── model_validation/     # Model performance gates (R²)
-│   ├── data_quality/         # Data schema contracts (Pandera)
-│   ├── test_api.py           # Tests de la API
-│   ├── test_pipeline_phase2.py
-│   ├── test_mlops_foundation_phase1.py
-│   ├── test_cicd_phase5.py
-│   └── conftest.py           # Fixtures compartidas
-│
+├── app/                      # API FastAPI
+│   ├── main.py               # /, /api, /health, /model/info, /predict, /docs
+│   ├── config.py             # Settings desde variables de entorno
+│   ├── dependencies.py       # ModelManager (ONNX y respaldo sklearn)
+│   └── logging_config.py     # Logs JSON con structlog
+├── pipeline/                 # Pasos del pipeline
+│   ├── ingesta.py            # CSV → PostgreSQL
+│   ├── validacion.py         # Pandera, outliers, duplicados
+│   ├── limpieza.py           # Features y one-hot de neighborhood
+│   ├── entrenamiento.py      # Tres modelos, MLflow y gate de R²
+│   ├── conversion.py         # sklearn → ONNX
+│   ├── drift.py              # PSI + KS
+│   └── run.py                # CLI: python -m pipeline.run {paso}
+├── scripts/                  # Wrappers de ingesta, limpieza y entrenamiento
+├── tests/                    # Pytest: unit, integration, model_validation, data_quality
 ├── database/
-│   ├── schema.sql            # Esquema PostgreSQL + vistas
-│   └── AmesHousing.csv       # Dataset original
-│
+│   ├── schema.sql            # Tabla properties_raw y vista vw_properties_clean
+│   └── AmesHousing.csv
 ├── models/
-│   ├── model.joblib          # Modelo entrenado (sklearn)
-│   ├── model.onnx            # Modelo optimizado (ONNX)
-│   └── metadata.json         # Métricas del modelo
-│
-├── docs/                     # Documentación de referencia
-├── mlruns/                   # MLflow tracking data
-├── reports/                  # Drift reports (generados)
-├── logs/                     # Structured logs output
-│
+│   ├── model.joblib
+│   ├── model.onnx
+│   ├── metadata.json
+│   └── model_onnx_metadata.json
+├── static/index.html         # Interfaz web servida en /
+├── docs/                     # Diseño, planificación y notas MLOps
 ├── .github/workflows/
-│   ├── ci.yml                # CI: tests + lint + model gates + docker build
-│   └── cd.yml                # CD: auto-deploy a Render
-│
-├── dockerfile                # Imagen Docker optimizada
+│   ├── ci.yml
+│   └── cd.yml
+├── dockerfile
 ├── docker-compose.yml        # PostgreSQL + pgAdmin (desarrollo)
-├── docker-compose.prod.yml   # Producción
-├── requirements.txt          # Dependencias
-├── ruff.toml                 # Configuración de linting
-└── .env.example              # Variables de entorno
+├── docker-compose.prod.yml   # PostgreSQL + API
+├── requirements.txt
+├── ruff.toml
+└── .env.example
 ```
+
+Los artefactos `models/model.joblib`, `models/model.onnx` y `models/metadata.json` están versionados para que la API pueda arrancar sin reentrenar.
 
 ---
 
-## Pipeline MLOps
-
-El pipeline está organizado en módulos independientes ejecutables individualmente o en conjunto.
-
-### Ejecutar el pipeline completo
+## Pipeline
 
 ```bash
 python -m pipeline.run full
 ```
 
-### Ejecutar pasos individuales
+Pasos individuales:
 
 ```bash
-python -m pipeline.run ingest      # Carga CSV → PostgreSQL
-python -m pipeline.run validate    # Valida calidad de datos (Pandera)
-python -m pipeline.run clean       # Feature engineering + limpieza
-python -m pipeline.run train       # Entrena modelos + MLflow tracking
-python -m pipeline.run convert     # Convierte modelo a ONNX
+python -m pipeline.run ingest      # CSV → PostgreSQL
+python -m pipeline.run validate    # Ejecuta la limpieza, que incluye la validación Pandera
+python -m pipeline.run clean       # Lee la vista SQL, valida y genera features
+python -m pipeline.run train       # Entrena, registra en MLflow y guarda el modelo
+python -m pipeline.run convert     # Convierte model.joblib a model.onnx
+python -m pipeline.run drift --reference REF.csv --current CUR.csv
 ```
 
-### Flujo paso a paso
+`full` ejecuta ingest, clean, train y convert. El paso `drift` solo corre dentro de `full` si se pasan `--reference` y `--current`. `ingest`, `validate` y `clean` necesitan PostgreSQL y `DATABASE_URL`.
 
-#### 1. Ingesta de datos
+### 1. Ingesta
 
-```bash
-python -m pipeline.run ingest
-```
+- Lee `database/AmesHousing.csv`
+- Normaliza nombres de columnas
+- Conserva 36 columnas seleccionadas y las carga en `properties_raw`
+- Recrea la vista `vw_properties_clean`
+- Si MLflow está disponible, registra estadísticas de filas, columnas y nulos
 
-- Carga `database/AmesHousing.csv` a PostgreSQL
-- Normaliza nombres de columnas a snake_case
-- Guarda estadísticas de datos crudos como artifact de MLflow
+### 2. Limpieza SQL
 
-#### 2. Validación de calidad de datos
+La vista `vw_properties_clean` (`database/schema.sql`) deja nulos de sótano, garage y frente de lote en 0, y filtra:
 
-La validación se ejecuta automáticamente durante la limpieza, pero también se puede verificar independientemente:
+- `saleprice > 0`
+- `gr_liv_area < 4000`
+- `saleprice < 500000`
 
-```python
-from pipeline.validacion import validate_dataframe, detect_duplicates, detect_outliers
+### 3. Validación en Python
 
-# Validación de schema con Pandera
-result = validate_dataframe(df)
-# → ValidationResult(is_valid=True, errors=[], validated_rows=2930)
+`pipeline/limpieza.py` llama a `validate_dataframe` antes de crear features. Si Pandera está instalado, valida tipos, nulabilidad y `saleprice > 0`. Si la validación falla, la limpieza se detiene.
 
-# Detección de duplicados
-dup_report = detect_duplicates(df)
-# → DuplicateReport(total_rows=2930, duplicate_rows=0, duplicate_pct=0.0)
+`pipeline/validacion.py` también expone:
 
-# Detección de outliers (Z-score + IQR)
-outlier_report = detect_outliers(df, ["gr_liv_area", "saleprice"])
-# → OutlierReport(zscore_outliers={"gr_liv_area": 12}, ...)
-```
+- `detect_duplicates`: filas exactamente repetidas
+- `detect_outliers`: Z-score (`|z| > 3`, o Z modificado si hay menos de 10 filas) e IQR (`1.5 × IQR`)
 
-**Validaciones implementadas:**
-- Schema: tipos de datos, columnas requeridas, nullabilidad
-- Rangos: `saleprice > 0`, valores numéricos en rangos esperados
-- Duplicados: detección de filas exactamente repetidas
-- Outliers: Z-score (|z| > 3) e IQR (1.5 × IQR)
-- Gate: el pipeline se bloquea si la validación falla
+Los reportes de outliers y duplicados son informativos: no eliminan filas.
 
-#### 3. Limpieza y Feature Engineering
+### 4. Variables derivadas
 
-```bash
-python -m pipeline.run clean
-```
+| Feature | Cálculo |
+|---------|---------|
+| `ratio_area_banos` | `gr_liv_area / (full_bath + 1)` |
+| `area_por_habitacion` | `gr_liv_area / (bedroom_abvgr + 1)` |
+| `tiene_sotano` | `1` si `total_bsmt_sf > 0` |
+| `tiene_garage` | `1` si `garage_cars > 0` |
+| `nbh_*` | One-hot de `neighborhood` con `drop_first=True` |
 
-**Features creadas:**
+La misma función `create_features()` se usa en entrenamiento y en `/predict`.
 
-| Feature | Fórmula | Propósito |
-|---------|---------|-----------|
-| `ratio_area_banos` | `gr_liv_area / (full_bath + 1)` | Relación área/baños |
-| `area_por_habitacion` | `gr_liv_area / (bedroom_abvgr + 1)` | Tamaño promedio por habitación |
-| `tiene_sotano` | `total_bsmt_sf > 0 → 1` | Flag binario |
-| `tiene_garage` | `garage_cars > 0 → 1` | Flag binario |
-| `nbh_*` | One-Hot Encoding de `neighborhood` | Variables categóricas |
+### 5. Entrenamiento
 
-#### 4. Entrenamiento con MLflow
+- Lee `data/processed/X.csv` y `y.csv` si existen; si no, consulta `vw_properties_clean`
+- Parte train/test 80/20 con `random_state=42`
+- Entrena Linear Regression, Random Forest y Gradient Boosting
+- Elige el modelo con mayor R² en test
+- Si R² < 0.85, lanza error y no persiste el modelo
+- Registra parámetros, métricas y el modelo en MLflow (`sqlite:///mlflow.db` por defecto)
+- Intenta registrar el modelo en MLflow Model Registry
+- Guarda `models/model.joblib` y `models/metadata.json`
 
-```bash
-python -m pipeline.run train
-```
+El modelo publicado en el repositorio es **Gradient Boosting**, con las métricas de la sección Resumen.
 
-- Entrena 3 modelos: Linear Regression, Random Forest, Gradient Boosting
-- Trackea con MLflow: hiperparámetros, métricas (R², MAE, RMSE), modelo como artifact
-- **R² gate**: bloquea si el mejor modelo tiene R² < 0.85
-- Registra el modelo en MLflow Model Registry
-- Guarda `model.joblib` + `metadata.json`
+### 6. Conversión a ONNX
 
-#### 5. Conversión a ONNX
-
-```bash
-python -m pipeline.run convert
-```
-
-- Convierte el sklearn Pipeline a formato ONNX
-- Genera `model.onnx` + metadata de conversión
-- La API usa ONNX por defecto (3-10x más rápido) con fallback a sklearn
+`pipeline/conversion.py` convierte el pipeline de sklearn a `models/model.onnx` y escribe `models/model_onnx_metadata.json`. Ese archivo registra `sklearn_version: 1.8.0`.
 
 ---
 
-## Data Cleaning — Detalle
+## Servicio del modelo
 
-La limpieza de datos se implementa en **3 capas**. La limpieza base ya existía en SQL desde el inicio del proyecto; las capas de validación y feature engineering se agregaron para cumplir con las mejores prácticas de MLOps.
+`ModelManager` intenta cargar `models/model.onnx` y, si falla, usa `models/model.joblib`.
 
-### Capa 1: SQL View (`database/schema.sql`) — Existía desde el inicio
+`POST /predict` aplica el mismo feature engineering, alinea columnas con las del modelo y devuelve precio, nombre del modelo, R² de metadata, versión y runtime.
 
-La vista `vw_properties_clean` aplica limpieza directamente en PostgreSQL antes de que los datos lleguen a Python:
+La demo pública y un arranque local con los artefactos del repo respondieron con `runtime_type: onnx` y `model_version: Gradient Boosting`.
 
-```sql
-CREATE OR REPLACE VIEW vw_properties_clean AS
-SELECT
-    order_id, neighborhood, overall_qual, year_built, gr_liv_area,
-    COALESCE(total_bsmt_sf, 0)  AS total_bsmt_sf,   -- Nulos → 0
-    full_bath, bedroom_abvgr,
-    COALESCE(garage_cars, 0)    AS garage_cars,      -- Nulos → 0
-    COALESCE(garage_area, 0)    AS garage_area,
-    COALESCE(lot_frontage, 0)   AS lot_frontage,
-    saleprice
-FROM properties_raw
-WHERE
-    saleprice > 0                  -- Filtrar precios inválidos
-    AND gr_liv_area < 4000         -- Eliminar outliers de superficie (> 4000 sq ft)
-    AND saleprice < 500000;        -- Eliminar outliers de precio (> $500k)
-```
+---
 
-**Qué hace:**
+## Detección de drift
 
-| Operación | Detalle | Parámetros |
-|-----------|---------|------------|
-| `COALESCE(X, 0)` | Reemplaza nulos por 0 | `total_bsmt_sf`, `garage_cars`, `garage_area`, `lot_frontage` |
-| `saleprice > 0` | Filtra ventas inválidas | Threshold: 0 |
-| `gr_liv_area < 4000` | Elimina propiedades extremas | Threshold: 4000 sq ft |
-| `saleprice < 500000` | Elimina outliers de precio | Threshold: $500,000 |
+`pipeline/drift.py` compara columnas numéricas compartidas:
 
-> Esta limpieza SQL ya existía antes del upgrade MLOps. El modelo actual (R² = 0.9649) fue entrenado con datos que pasaron por esta vista.
+| Métrica | Criterio en código |
+|---------|--------------------|
+| PSI | `> 0.25` marca la feature |
+| KS | p-value `< 0.05` marca la feature |
+| Dataset | drift si la proporción de features marcadas es `≥ DRIFT_THRESHOLD` (0.1 por defecto) |
 
-### Capa 2: Validación Python (`pipeline/validacion.py`) — Agregado
+El reporte JSON se guarda en `reports/`. Evidently se intenta como enriquecimiento; si falla, el reporte PSI/KS igual se genera.
 
-Se agregó para **validar que los datos cumplan el schema esperado** antes de entrenar, con reportes automáticos de calidad.
-
-#### 2a. Schema Validation (Pandera)
-
-```python
-schema = pa.DataFrameSchema({
-    "overall_qual": pa.Column(int, nullable=False),
-    "gr_liv_area": pa.Column(float, nullable=False, coerce=True),
-    "saleprice":  pa.Column(float, nullable=False, checks=pa.Check.gt(0)),
-})
-```
-
-| Columna | Tipo | Nullable | Check |
-|---------|------|----------|-------|
-| `overall_qual` | int | ❌ | — |
-| `gr_liv_area` | float | ❌ | coerce=True |
-| `saleprice` | float | ❌ | **> 0** |
-
-Si la validación falla → **el pipeline se bloquea** antes de entrenar.
-
-#### 2b. Detección de Outliers (Z-score + IQR)
-
-```python
-# Z-score (datasets con n ≥ 10)
-zscores = (value - mean) / std
-outlier si |z| > 3
-
-# Modified Z-score (datasets con n < 10)
-modified_z = 0.6745 * (value - median) / MAD
-outlier si |z| > 3.5
-
-# IQR
-lower = Q1 - 1.5 × IQR
-upper = Q3 + 1.5 × IQR
-outlier si value < lower o value > upper
-```
-
-> Genera un reporte (`OutlierReport`) pero no elimina filas automáticamente — es informativo para detectar problemas de calidad.
-
-#### 2c. Detección de Duplicados
-
-```python
-dupes = df.duplicated().sum()   # Filas exactamente repetidas
-```
-
-### Capa 3: Feature Engineering (`pipeline/limpieza.py`) — Agregado
-
-Se agregaron **4 features derivadas** calculadas consistentemente en entrenamiento e inferencia (misma función `create_features()`), evitando training-serving skew:
-
-| Feature | Fórmula | Lógica |
-|---------|---------|--------|
-| `ratio_area_banos` | `gr_liv_area / (full_bath + 1)` | Relación superficie/baños (+1 evita div/0) |
-| `area_por_habitacion` | `gr_liv_area / (bedroom_abvgr + 1)` | Tamaño promedio por habitación |
-| `tiene_sotano` | `total_bsmt_sf > 0 → 1` | Flag binario |
-| `tiene_garage` | `garage_cars > 0 → 1` | Flag binario |
-| `nbh_*` | One-Hot Encoding de `neighborhood` | Variables categóricas con `drop_first=True` |
-
-### Resumen del flujo completo
-
-```
-CSV (82 columnas, 2930 filas)
-  │
-  ├─ [Capa 1] Ingesta: normalizar nombres (82 → 35 columnas)
-  │
-  ├─ [Capa 1] SQL View: COALESCE nulos, filtrar outliers (área < 4000, precio < 500k)
-  │            └─ EXISTÍA desde el inicio del proyecto ✓
-  │
-  ├─ [Capa 2] Pandera: validar schema, tipos, nullabilidad, saleprice > 0
-  │            └─ AGREGADO en el upgrade MLOps ✨
-  │
-  ├─ [Capa 2] Outlier Report: Z-score > 3 e IQR × 1.5 (informativo, no elimina)
-  │            └─ AGREGADO en el upgrade MLOps ✨
-  │
-  ├─ [Capa 2] Duplicate Report: filas exactamente repetidas
-  │            └─ AGREGADO en el upgrade MLOps ✨
-  │
-  ├─ [Capa 3] Feature Engineering: 4 features derivadas + One-Hot Encoding
-  │            └─ AGREGADO en el upgrade MLOps ✨
-  │
-  └─ Split: X (features) + y (saleprice) → entrenamiento
+```bash
+python -m pipeline.run drift \
+  --reference referencia.csv \
+  --current actual.csv
 ```
 
 ---
 
-## Model Serving — ONNX + Fallback
+## Logs estructurados
 
-La API usa un `ModelManager` que intenta cargar ONNX primero:
-
-```
-ModelManager.load()
-  ├── Intenta model.onnx (onnxruntime) → más rápido
-  └── Fallback a model.joblib (sklearn) → garantiza funcionamiento
-```
-
-Cada predicción incluye:
-- Runtime usado (onnx/sklearn)
-- Latencia en milisegundos
-- Versión del modelo
-- Logs estructurados en JSON
+Al arrancar, la API configura structlog con salida JSON. Un evento de predicción incluye `request_id`, `latency_ms`, `model_version` y `runtime_type`.
 
 ---
 
-## Drift Detection
+## Ejecución local
 
-El módulo `pipeline/drift.py` monitorea la calidad del modelo en producción:
+### Requisitos
 
-### Métricas calculadas
+- Python 3.10 o superior (la imagen Docker usa 3.12)
+- Docker con el plugin Compose, para PostgreSQL
+- Git
 
-| Métrica | Qué mide | Threshold |
-|---------|----------|-----------|
-| **PSI** (Population Stability Index) | Cambio en distribución de features | > 0.25 = drift significativo |
-| **KS** (Kolmogorov-Smirnov) | Si dos muestras vienen de la misma distribución | p-value < 0.05 = drift |
-
-### Uso
-
-```python
-from pipeline.drift import detect_drift, save_drift_report
-
-report = detect_drift(reference_df, current_df)
-# → DriftReport(
-#     dataset_drift=False,
-#     drift_share=0.05,
-#     psi_scores={"gr_liv_area": 0.03, ...},
-#     ks_pvalues={"gr_liv_area": 0.87, ...},
-#     per_feature_drift={"gr_liv_area": False, ...}
-# )
-
-save_drift_report(report)  # → reports/drift_report_20260421_143000.json
-```
-
----
-
-## Logging Estructurado
-
-Toda la API genera logs en formato JSON estructurado con structlog:
-
-```json
-{
-  "event": "prediction",
-  "latency_ms": 4.2,
-  "model_version": "Random Forest",
-  "runtime_type": "onnx",
-  "request_id": "a1b2c3d4",
-  "timestamp": "2026-04-21T14:30:00Z",
-  "level": "info"
-}
-```
-
----
-
-## Cómo ejecutar localmente
-
-### Prerrequisitos
-
-- Python 3.10+
-- Docker Desktop
-
-### 1. Clonar y configurar
+### 1. Clonar e instalar
 
 ```bash
 git clone https://github.com/risaavedraf/Entorno-para-soluciones-de-datos-e-IA.git
 cd Entorno-para-soluciones-de-datos-e-IA
+python -m venv .venv
+source .venv/bin/activate          # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
 ```
 
-### 2. Levantar PostgreSQL
+`requirements.txt` no fija versiones. Los modelos del repositorio se serializaron con **scikit-learn 1.8.0** (`models/model_onnx_metadata.json`). Una instalación que resuelva scikit-learn 1.10 no pudo cargar `model.joblib` (`No module named '_loss'`). Si la API no arranca, instala esa versión:
 
 ```bash
-docker compose up -d
+pip install 'scikit-learn==1.8.0'
 ```
 
-Esto levanta PostgreSQL en `localhost:5432` y pgAdmin en `localhost:5050`.
-
-### 3. Configurar variables de entorno
+### 2. Variables de entorno
 
 ```bash
 cp .env.example .env
 ```
 
-### 4. Ejecutar el pipeline completo
+Sin `.env`, `DATABASE_URL` por defecto es `postgresql://user:pass@localhost:5432/dbname`, que no coincide con Compose. `.env.example` define:
+
+```
+DATABASE_URL=postgresql://postgres:postgres@localhost:5432/housing_db
+```
+
+### 3. PostgreSQL
+
+```bash
+docker compose up -d
+```
+
+Compose publica PostgreSQL en `localhost:5432` y pgAdmin en `localhost:5050` (credenciales de `.env.example`: `admin@housing.com` / `admin`). El schema se monta en el init de Postgres.
+
+### 4. Pipeline (opcional si solo quieres servir los modelos ya incluidos)
 
 ```bash
 python -m pipeline.run full
 ```
 
-O paso a paso:
+### 5. API
 
-```bash
-python -m pipeline.run ingest
-python -m pipeline.run clean
-python -m pipeline.run train
-python -m pipeline.run convert
-```
-
-### 5. Levantar la API
+Los modelos ya están en `models/`, así que la API puede levantarse sin reentrenar:
 
 ```bash
 python -m uvicorn app.main:app --reload
 ```
 
-### 6. Probar la API
+- Interfaz: [http://localhost:8000/](http://localhost:8000/)
+- Swagger: [http://localhost:8000/docs](http://localhost:8000/docs)
 
-Abrir [http://localhost:8000/docs](http://localhost:8000/docs) para Swagger UI.
-
-O desde terminal:
+### 6. Probar `/predict`
 
 ```bash
 curl -X POST http://localhost:8000/predict \
@@ -510,85 +311,93 @@ curl -X POST http://localhost:8000/predict \
   }'
 ```
 
-Respuesta:
+Respuesta obtenida con los artefactos actuales del repositorio:
 
 ```json
 {
-  "precio_predicho": 171751.22,
-  "precio_formateado": "$171,751 USD",
-  "modelo_usado": "Random Forest",
-  "confianza_r2": 0.9649
+  "precio_predicho": 159178.55,
+  "precio_formateado": "$159,179 USD",
+  "modelo_usado": "Gradient Boosting",
+  "confianza_r2": 0.8784348271449818,
+  "model_version": "Gradient Boosting",
+  "runtime_type": "onnx"
 }
 ```
+
+`overall_qual` y `neighborhood` son obligatorios. El resto de campos numéricos tiene default 0.
+
+### Docker de la API
+
+```bash
+docker build -t housing-api -f dockerfile .
+docker compose -f docker-compose.prod.yml up --build
+```
+
+`docker-compose.prod.yml` exige `POSTGRES_PASSWORD`.
 
 ---
 
 ## Endpoints
 
-| Endpoint | Método | Descripción |
-|----------|--------|-------------|
-| `/` | GET | Info de la API y endpoints disponibles |
-| `/health` | GET | Health check (status, model_version, runtime_type) |
+| Ruta | Método | Descripción |
+|------|--------|-------------|
+| `/` | GET | Interfaz HTML (`static/index.html`) |
+| `/api` | GET | JSON con estado, modelo y catálogo de rutas |
+| `/health` | GET | `status`, `modelo_cargado`, `model_loaded`, `model_version`, `runtime_type` |
 | `/model/info` | GET | Metadata del modelo (métricas, features, runtime) |
-| `/predict` | POST | Predicción de precio inmobiliario |
-| `/docs` | GET | Documentación Swagger |
+| `/predict` | POST | Predicción de precio |
+| `/docs` | GET | Swagger UI |
 | `/openapi.json` | GET | Esquema OpenAPI |
+| `/static` | GET | Archivos estáticos |
 
-### Respuesta de `/health`
+`GET /health` con modelo cargado:
 
 ```json
 {
   "status": "ok",
   "modelo_cargado": true,
   "model_loaded": true,
-  "model_version": "Random Forest",
+  "model_version": "Gradient Boosting",
   "runtime_type": "onnx"
 }
 ```
 
+Si el modelo no carga, `/health` responde `status: degraded` y `/predict` responde 503.
+
 ---
 
-## Tests
+## Pruebas
 
-El proyecto implementa una taxonomía completa de testing en 4 capas:
+La suite tiene **67 tests** en `tests/`. En una ejecución local con Python 3.12 y las dependencias de `requirements.txt` pasaron los 67. Algunos tests de ONNX se omiten si faltan `skl2onnx` u `onnxruntime`. El workflow de CI ejecuta la misma suite en Python 3.10, 3.11 y 3.12.
 
 ```bash
-# Ejecutar todos los tests
 python -m pytest tests/ -v
-
-# Ejecutar por capa
-python -m pytest tests/unit/ -v                  # Unit tests
-python -m pytest tests/integration/ -v           # Integration tests
-python -m pytest tests/model_validation/ -v      # Model validation gates
-python -m pytest tests/data_quality/ -v          # Data quality contracts
-
-# Con cobertura
-python -m pytest tests/ -v --cov=app --cov=pipeline
+python -m pytest tests/unit/ -v
+python -m pytest tests/integration/ -v
+python -m pytest tests/model_validation/ -v
+python -m pytest tests/data_quality/ -v
 ```
 
-### Taxonomía de tests
+`pytest-cov` no está en `requirements.txt`; el comando de cobertura requiere instalarlo aparte.
 
-| Capa | Qué testea | Archivos |
-|------|------------|----------|
-| **Unit** | Transformaciones, validación, conversión ONNX | `tests/unit/` |
-| **Integration** | API + DB end-to-end | `tests/integration/` |
-| **Model Validation** | R² gate, performance thresholds | `tests/model_validation/` |
-| **Data Quality** | Pandera schema contracts | `tests/data_quality/` |
-
-**64 tests passing** | 3 skipped (ONNX env-dependent)
+| Carpeta / archivo | Qué cubre |
+|-------------------|-----------|
+| `tests/unit/` | Validación, features, conversión ONNX |
+| `tests/integration/` | API con runtime sklearn/ONNX |
+| `tests/model_validation/` | Gate de R² sobre metadata |
+| `tests/data_quality/` | Contrato de schema |
+| `tests/test_api.py` | Endpoints FastAPI |
+| `tests/test_pipeline_phase2.py` | Módulos del pipeline |
+| `tests/test_mlops_foundation_phase1.py` | Dependencias, config, Dockerfile |
+| `tests/test_cicd_phase5.py` | Contenido de los workflows y del Dockerfile |
 
 ---
 
-## Linting
+## Estilo de código
 
 ```bash
-# Verificar estilo
 python -m ruff check app/ pipeline/ scripts/ tests/
-
-# Auto-formatear
-python -m ruff format app/ pipeline/ scripts/ tests/
-
-# Fix automático
+python -m ruff format --check app/ pipeline/ scripts/ tests/
 python -m ruff check app/ pipeline/ scripts/ tests/ --fix
 ```
 
@@ -596,78 +405,59 @@ python -m ruff check app/ pipeline/ scripts/ tests/ --fix
 
 ## CI/CD
 
-### CI Pipeline (`.github/workflows/ci.yml`)
+### CI (`.github/workflows/ci.yml`)
 
-Se ejecuta en cada push a `main` y en cada PR:
+Declarado para `push` y `pull_request` sobre `main`:
 
-1. **Tests** — pytest en matrix Python 3.10, 3.11, 3.12
-2. **Linting** — ruff check + format
-3. **Data Validation** — verificación de módulos de validación
-4. **Model Performance Gate** — R² ≥ 0.85
-5. **ONNX Conversion Test** — verifica que la conversión funciona
-6. **Build** — verificación de Docker build
+1. **Tests** en Python 3.10, 3.11 y 3.12: importa módulos de validación, lee R² de `models/metadata.json` (acepta `r2_score` o `r2`) y exige `≥ 0.85`, comprueba que `pipeline.conversion` se pueda importar, y ejecuta `pytest tests/`
+2. **Linting**: `ruff check` y `ruff format --check`
+3. **Build**: importa `app.main`. El paso `docker build` está en el YAML con `if: false`, así que **no se ejecuta**
 
-### CD Pipeline (`.github/workflows/cd.yml`)
+### CD (`.github/workflows/cd.yml`)
 
-Se ejecuta en cada push a `main`:
+Declarado para `push` a `main` y `workflow_dispatch`:
 
-1. Tests + lint + model gate
-2. Deploy automático a Render via webhook
+1. Job `test` en Python 3.12: instala dependencias, `ruff check .`, `pytest tests/` y el mismo gate de R²
+2. Job `deploy`: `curl -X POST` al secreto `RENDER_DEPLOY_HOOK`
+
+Para que el deploy dispare, el secreto tiene que existir en GitHub. El workflow no comprueba que el hook responda.
+
+Configuración prevista del secreto:
+
+1. Render Dashboard → servicio → Settings → Deploy Hook
+2. GitHub → Settings → Secrets and variables → Actions → `RENDER_DEPLOY_HOOK`
 
 ---
 
-## Resultados del Modelo
+## Resultados del modelo
 
-Modelo entrenado con datos limpios (2930 filas, sin duplicados) y feature engineering completo (4 features derivadas + One-Hot Encoding):
+Valores en `models/metadata.json` (también servidos por la demo):
 
 | Modelo | R² | MAE | RMSE |
 |--------|-----|-----|------|
-| **Gradient Boosting** | **0.8784** | **$16,615** | **$24,653** |
-| Random Forest | ~0.87 | ~$17,000 | ~$25,000 |
-| Linear Regression | ~0.82 | ~$22,000 | ~$30,000 |
+| Gradient Boosting | 0.8784 | 16 615 USD | 24 653 USD |
 
-> Las métricas son honestas y reproducibles. El dataset original (Ames Housing) tiene 2930 propiedades con alta variabilidad de precios ($12,789 — $755,000), lo que explica el MAE absoluto.
+El entrenamiento compara tres algoritmos y guarda en `metadata.json` solo las métricas del ganador.
+
+Features del modelo publicado: `overall_qual`, `year_built`, `gr_liv_area`, `total_bsmt_sf`, `full_bath`, `bedroom_abvgr`, `garage_cars`, `garage_area`, `lot_frontage`, las cuatro features derivadas y las columnas `nbh_*`.
+
+`POST /predict` no recibe `year_built`. El serving completa columnas faltantes con 0 al alinear features.
 
 ---
 
 ## Despliegue
 
-La aplicación se despliega automáticamente en Render en cada push a `main`.
+La API declara como servidor de producción:
 
-**URL:** [https://entorno-para-soluciones-de-datos-e-ia.onrender.com/](https://entorno-para-soluciones-de-datos-e-ia.onrender.com/)
+[https://entorno-para-soluciones-de-datos-e-ia.onrender.com/](https://entorno-para-soluciones-de-datos-e-ia.onrender.com/)
 
-### Configurar auto-deploy
-
-1. Render Dashboard → tu servicio → Settings → Deploy Hook → copiar URL
-2. GitHub → repo → Settings → Secrets → New secret
-   - Name: `RENDER_DEPLOY_HOOK`
-   - Value: la URL del deploy hook
-
----
-
-## MLOps Best Practices Implementadas
-
-| Práctica | Implementación | Estado |
-|----------|----------------|--------|
-| Data Cleaning (SQL) | COALESCE nulos, filtrar outliers en `vw_properties_clean` | Existía |
-| API + Pydantic Validation | FastAPI con validación de input/output | Existía |
-| Docker | Slim image, non-root user, healthcheck | Existía |
-| CI | GitHub Actions con pytest + ruff + docker build | Existía |
-| Pipeline Module | `pipeline/` con CLI (`python -m pipeline.run full`) | ✨ Agregado |
-| Data Validation (Python) | Pandera schema + Z-score/IQR outliers + duplicados | ✨ Agregado |
-| Feature Engineering | 4 features derivadas + One-Hot Encoding | ✨ Agregado |
-| Experiment Tracking | MLflow con SQLite (params, metrics, artifacts, registry) | ✨ Agregado |
-| Model Optimization | ONNX Runtime con fallback a sklearn | ✨ Agregado |
-| Drift Detection | Evidently PSI + KS tests | ✨ Agregado |
-| Structured Logging | structlog JSON + health endpoint con model info | ✨ Agregado |
-| Configuration | Pydantic BaseSettings type-safe desde env vars | ✨ Agregado |
-| CD | GitHub Actions con model gates + auto-deploy a Render | ✨ Agregado |
-| Testing Taxonomy | 64 tests en 4 capas (unit, integration, model, data quality) | ✨ Agregado |
+Comprobado al actualizar esta documentación: `/`, `/health`, `/docs`, `/api`, `/model/info` y `/predict` respondieron HTTP 200. Un chequeo previo había agotado el tiempo de espera; en planes gratuitos de Render el servicio puede tardar en despertar.
 
 ---
 
 ## Documentación de referencia
 
+- [Diseño técnico](docs/diseno_tecnico.md)
+- [Planificación](docs/planificacion.md)
 - [MLOps Portfolio Best Practices](docs/MLOps_Portfolio_Best_Practices.md)
 - [Advanced MLOps — Production-Grade Strategies](docs/Advanced_MLOps_Production_Grade_Extension.md)
-- API Docs: [http://localhost:8000/docs](http://localhost:8000/docs)
