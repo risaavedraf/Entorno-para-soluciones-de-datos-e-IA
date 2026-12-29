@@ -44,7 +44,7 @@ Las métricas anteriores son las guardadas en `models/metadata.json` y las que e
 
 [![CI Pipeline](https://github.com/risaavedraf/Entorno-para-soluciones-de-datos-e-IA/actions/workflows/ci.yml/badge.svg)](https://github.com/risaavedraf/Entorno-para-soluciones-de-datos-e-IA/actions/workflows/ci.yml)
 
-Los workflows `CI Pipeline` y `CD - Deploy to Render` están en el repositorio y GitHub los lista como activos. En la fecha de esta documentación, la API de Actions devolvió **0 ejecuciones** y el badge muestra **no status**. El README describe lo que esos archivos declaran; no hay un historial público de ejecuciones que confirme que CI o el deploy se hayan ejecutado.
+Los workflows `CI Pipeline` y `CD - Deploy to Render` están en `.github/workflows/` y GitHub los lista como activos. El badge de CI muestra el último resultado publicado. Al revisar el repositorio, el listado público de Actions no mostraba ejecuciones y el badge figuraba como `no status`. Esta sección describe lo que declaran esos archivos.
 
 ---
 
@@ -368,7 +368,7 @@ Si el modelo no carga, `/health` responde `status: degraded` y `/predict` respon
 
 ## Pruebas
 
-La suite tiene **67 tests** en `tests/`. En una ejecución local con las dependencias de `requirements.txt` pasaron los 67. Algunos tests de ONNX se omiten si faltan `skl2onnx` u `onnxruntime`.
+La suite tiene **67 tests** en `tests/`. En una ejecución local con Python 3.12 y las dependencias de `requirements.txt` pasaron los 67. Algunos tests de ONNX se omiten si faltan `skl2onnx` u `onnxruntime`. El workflow de CI ejecuta la misma suite en Python 3.10, 3.11 y 3.12.
 
 ```bash
 python -m pytest tests/ -v
